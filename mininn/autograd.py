@@ -1,7 +1,29 @@
+
+import weakref
+from contextlib import contextmanager
+
+
+_grad_enabled = True
+
+
+@contextmanager
+def no_grad():
+    global _grad_enabled
+
+    previous = _grad_enabled
+    _grad_enabled = False
+
+    try:
+        yield
+    finally:
+        _grad_enabled = previous
+
+
 class Function:
 
     def __init__(self):
         self.inputs = ()
+        self.output = None
 
     def forward(self, *xs):
         raise NotImplementedError
@@ -17,11 +39,18 @@ class Function:
 
         from mininn.tensor import Tensor
 
-        output = Tensor(
-            y,
-            requires_grad=any(x.requires_grad for x in inputs)
+        requires_grad = (
+            _grad_enabled
+            and any(x.requires_grad for x in inputs)
         )
 
-        output.creator = self
+        output = Tensor(
+            y,
+            requires_grad=requires_grad
+        )
+
+        if requires_grad:
+            output.creator = self
+            self.output = weakref.ref(output)
 
         return output
